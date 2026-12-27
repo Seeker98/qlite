@@ -290,8 +290,9 @@ onecommander = false
 # Directory Opus: Space, the arrow keys and clicks in its file list. qlite asks Opus which file
 # is selected, without the clipboard.
 directoryopus = false
-# WinRust Explorer (WinRust's file manager), the same way as File Pilot: its copy-path keys are
-# also Ctrl+Shift+C. Its folder windows only, not its desktop.
+# WinRust Explorer (WinRust's file manager): Space, the arrow keys and clicks in its file list.
+# Its search results don't tell their folder, so there it is Space only, read the way File Pilot
+# is (Ctrl+Shift+C). Its folder windows only, not its desktop.
 winrust = false
 # RustyFiles, Arke and other apps that send the selected file to QuickLook themselves: qlite
 # answers on QuickLook's pipe in its place. Turn on the app's QuickLook option (RustyFiles:

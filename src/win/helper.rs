@@ -33,7 +33,7 @@ use qlite::launch::{self, Kind, Launch, Plan, Reason, Security};
 use qlite::handover::{ViewerExit, HELPER_WINDOW_CLASS, RAISE_IF_SHOWING, VIEWER_MUTEX};
 use qlite::helper::intake::{self, Request};
 use qlite::helper::runtime::{Apply, Clock, Delivery, Inbox, Log, Logged, Runtime, Shell, Tray, ViewerProcess, Wake};
-use qlite::file_managers::{spec, FileManager, Read};
+use qlite::file_managers::{item_labelled, spec, titled_folder, FileManager, Read};
 use qlite::helper::{hook_check, keep_from_app, Event, HeldKey, HookCheck, Key, Modifiers, PinCheck, SeenModifiers, Selection, TrayCommand, HELPER_MUTEX};
 use qlite::hotkey::Hotkey;
 use windows::{
@@ -752,9 +752,9 @@ impl Clock for Win32 {
 }
 
 impl Shell for Win32 {
-    fn selection(&mut self) -> Selection {
+    fn selection(&mut self, clipboard: bool) -> Selection {
         let asked = Instant::now();
-        let sel = selection();
+        let sel = selection(clipboard);
         debug::emit(|| DebugEvent::Selection { selection: &sel, lookup_ms: asked.elapsed().as_secs_f64() * 1000.0 });
         sel
     }
@@ -1199,8 +1199,8 @@ unsafe fn focus_hwnds() -> Option<(HWND, HWND)> {
 }
 
 /// Asks the shell what is selected in whichever Explorer view, desktop or Open/Save dialog
-/// has the focus.
-fn selection() -> Selection {
+/// has the focus. `clipboard`: whether the read may borrow the clipboard (Space).
+fn selection(clipboard: bool) -> Selection {
     unsafe {
         let Some((fg, focus)) = focus_hwnds() else { return Selection::Unknown };
         // Any other window in front still asks the shell, as before: the focused view is
@@ -1210,16 +1210,23 @@ fn selection() -> Selection {
             Read::Shell => shell_selection(focus),
             Read::FileDialog => dialog_selection(fg, focus),
             Read::WindowText => file_managers::window_text_selection(fg, PIN_WINDOW.get().map(|&o| HWND(o as *mut _))),
-            Read::CopyPathKeys => {
-                // The clipboard's owner must pump messages: the hook thread's window does.
-                let Some(&owner) = PIN_WINDOW.get() else { return Selection::Unknown };
-                copy_path::selection(HWND(owner as *mut _))
-            }
+            Read::CopyPathKeys => copied_selection(),
+            Read::TitledList => match titled_selection(fg, focus) {
+                Selection::Unknown if clipboard => copied_selection(),
+                sel => sel,
+            },
             Read::OpusMessage => super::directory_opus::selection(),
             // No window of these apps is ever found (they have no classes or exes).
             Read::QuickLookPipe => Selection::Unknown,
         }
     }
+}
+
+/// What the app in front copies for its copy-path keys.
+fn copied_selection() -> Selection {
+    // The clipboard's owner must pump messages: the hook thread's window does.
+    let Some(&owner) = PIN_WINDOW.get() else { return Selection::Unknown };
+    copy_path::selection(HWND(owner as *mut _))
 }
 
 /// The selection of whichever Explorer window, tab or desktop view holds the focus.
@@ -1358,17 +1365,7 @@ unsafe fn dialog_selection(dialog: HWND, focus: HWND) -> Selection {
         return Selection::Unknown;
     }
     let Some(shown) = dialog_address(dialog) else { return Selection::Unknown };
-    let names = (|| -> windows::core::Result<Vec<String>> {
-        let uia: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
-        let view = uia.ElementFromHandle(focus)?;
-        let has_selection = uia.CreatePropertyCondition(UIA_IsSelectionPatternAvailablePropertyId, &VARIANT::from(true))?;
-        let list = view.FindFirst(TreeScope_Subtree, &has_selection)?;
-        let pattern: IUIAutomationSelectionPattern = list.GetCurrentPatternAs(UIA_SelectionPatternId)?;
-        let selected = pattern.GetCurrentSelection()?;
-        let n = selected.Length()?.min(2);
-        (0..n).map(|i| Ok(selected.GetElement(i)?.CurrentName()?.to_string())).collect()
-    })();
-    match names.as_deref() {
+    match selected_names(focus).as_deref() {
         Ok([name]) => {
             // Only now, on Space: nothing about known folders is kept between presses.
             let found = match shown {
@@ -1387,6 +1384,37 @@ unsafe fn dialog_selection(dialog: HWND, focus: HWND) -> Selection {
         Ok([_, _, ..]) => Selection::Many,
         Ok([]) => Selection::Nothing,
         Err(_) => Selection::Unknown,
+    }
+}
+
+/// The names of the selected items in the list at or below `view`, the first two at most, as UI
+/// Automation reads them off the screen.
+unsafe fn selected_names(view: HWND) -> windows::core::Result<Vec<String>> {
+    let uia: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+    let view = uia.ElementFromHandle(view)?;
+    let has_selection = uia.CreatePropertyCondition(UIA_IsSelectionPatternAvailablePropertyId, &VARIANT::from(true))?;
+    let list = view.FindFirst(TreeScope_Subtree, &has_selection)?;
+    let pattern: IUIAutomationSelectionPattern = list.GetCurrentPatternAs(UIA_SelectionPatternId)?;
+    let selected = pattern.GetCurrentSelection()?;
+    let n = selected.Length()?.min(2);
+    (0..n).map(|i| Ok(selected.GetElement(i)?.CurrentName()?.to_string())).collect()
+}
+
+/// What is selected in a window titled with the folder it shows, whose files are a standard list
+/// view ([`Read::TitledList`]). Unknown where the title is no folder or the item isn't found.
+unsafe fn titled_selection(window: HWND, list: HWND) -> Selection {
+    // Counted first: it is one message, where naming everything selected in a large folder is not.
+    match file_managers::selected_count(list) {
+        Some(0) => return Selection::Nothing,
+        Some(1) => {}
+        Some(_) => return Selection::Many,
+        None => return Selection::Unknown,
+    }
+    let Some(folder) = titled_folder(&file_managers::title_of(window)) else { return Selection::Unknown };
+    match selected_names(list).as_deref() {
+        // As in a dialog, a name that matched no file is unknown, not empty.
+        Ok([name]) => item_labelled(&folder, name).map_or(Selection::Unknown, Selection::One),
+        _ => Selection::Unknown,
     }
 }
 

@@ -160,6 +160,7 @@ draft = true
 "qlite presses Ctrl+Shift+C to read the path, then puts your clipboard back." = ""
 "The same way as File Pilot. Space only; the arrows don't follow." = ""
 "Space, the arrows and clicks in its file list. qlite asks Opus which file is selected." = ""
+"Space, the arrows and clicks in its file list. In search results, Space only, read through the clipboard." = ""
 "RustyFiles, Arke (apps that send files to QuickLook)" = ""
 "qlite answers in QuickLook's place: turn on the app's QuickLook option, and quit QuickLook." = ""
 

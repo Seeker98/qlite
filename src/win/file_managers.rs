@@ -11,6 +11,7 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, HWND, LPARAM, WPARAM},
         System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION},
+        UI::Controls::LVM_GETSELECTEDCOUNT,
         UI::WindowsAndMessaging::{
             FindWindowExW, GetClassNameW, GetParent, GetWindowTextW, GetWindowThreadProcessId, SendMessageTimeoutW, SMTO_ABORTIFHUNG,
             WM_COMMAND,
@@ -47,6 +48,24 @@ pub fn class_of(hwnd: HWND) -> String {
     let mut buf = [0u16; 256];
     let n = unsafe { GetClassNameW(hwnd, &mut buf) } as usize;
     String::from_utf16_lossy(&buf[..n])
+}
+
+/// A window's text: a top-level window's title.
+pub fn title_of(hwnd: HWND) -> String {
+    let mut buf = vec![0u16; 32_768];
+    let n = unsafe { GetWindowTextW(hwnd, &mut buf) }.max(0) as usize;
+    String::from_utf16_lossy(&buf[..n])
+}
+
+/// How many items are selected in a standard list view, in any process. `None` for another
+/// kind of window, or when its app doesn't answer.
+pub fn selected_count(list: HWND) -> Option<usize> {
+    if class_of(list) != "SysListView32" {
+        return None;
+    }
+    let mut count = 0usize;
+    let sent = unsafe { SendMessageTimeoutW(list, LVM_GETSELECTEDCOUNT, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 300, Some(&mut count)) };
+    (sent.0 != 0).then_some(count)
 }
 
 /// The file manager this top-level window belongs to, if it's one that is on.
@@ -185,7 +204,5 @@ pub fn window_text_selection(fg: HWND, owner: Option<HWND>) -> Selection {
             SendMessageTimeoutW(fg, WM_COMMAND, WPARAM(EVERYTHING_COPY_FULL_NAME), LPARAM(0), SMTO_ABORTIFHUNG, 300, None);
         });
     };
-    let mut buf = vec![0u16; 32_768];
-    let n = unsafe { GetWindowTextW(results, &mut buf) }.max(0) as usize;
-    window_text_path(&String::from_utf16_lossy(&buf[..n]))
+    window_text_path(&title_of(results))
 }

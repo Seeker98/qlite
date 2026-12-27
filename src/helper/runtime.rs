@@ -53,8 +53,9 @@ pub trait Clock {
 
 /// The shell, asked off the hook thread.
 pub trait Shell {
-    /// What is selected in the focused items view.
-    fn selection(&mut self) -> Selection;
+    /// What is selected in the focused items view. `clipboard`: whether the read may borrow the
+    /// clipboard where nothing else tells ([`Helper::may_borrow_clipboard`]).
+    fn selection(&mut self, clipboard: bool) -> Selection;
     /// Starts (true) or stops reporting left clicks in an items view as [`Key::Click`]. On
     /// only while a Preview follows the selection, so a Helper with no Preview open hooks
     /// no mouse input at all.
@@ -237,7 +238,7 @@ impl<P: Ports> Runtime<P> {
 
     fn perform(&mut self, action: Action) -> Option<Event> {
         match action {
-            Action::ReadSelection => return Some(Event::Selected(self.ports.selection())),
+            Action::ReadSelection => return Some(Event::Selected(self.ports.selection(self.helper.may_borrow_clipboard()))),
             Action::Show(path) => self.show(path, None),
             Action::ShowHosted { path, host, failed: false } => self.show(path, Some(host)),
             Action::ShowHosted { path, host, failed: true } => {

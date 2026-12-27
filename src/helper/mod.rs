@@ -502,6 +502,12 @@ impl Helper {
         Self::default()
     }
 
+    /// Whether the selection being asked for may be read by borrowing the clipboard: for Space
+    /// only, once per press. The arrows and clicks would borrow it at every file.
+    pub fn may_borrow_clipboard(&self) -> bool {
+        self.asked_by == Some(Key::Space)
+    }
+
     /// The settings as last read, with what Viewers and the tray changed since.
     pub fn settings(&self) -> &Settings {
         &self.settings

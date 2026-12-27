@@ -1,9 +1,14 @@
 //! The file managers Space previews from, and everything that differs between them.
 
+mod support;
+
 use std::path::PathBuf;
 
-use qlite::file_managers::{by_class, by_exe, focus_on, parse_copied, parse_opus, spec, window_text_path, FileManager, FocusOn, Read, Switches, ALL};
+use qlite::file_managers::{
+    by_class, by_exe, focus_on, item_labelled, parse_copied, parse_opus, spec, titled_folder, window_text_path, FileManager, FocusOn, Read, Switches, ALL,
+};
 use qlite::helper::Selection;
+use support::TempDir;
 
 fn on(apps: &[FileManager]) -> Switches {
     let mut s = Switches::default();
@@ -86,7 +91,7 @@ fn each_kind_reads_its_selection_its_own_way() {
     assert_eq!(spec(FileManager::FilePilot).read, Read::CopyPathKeys);
     assert_eq!(spec(FileManager::OneCommander).read, Read::CopyPathKeys);
     assert_eq!(spec(FileManager::DirectoryOpus).read, Read::OpusMessage);
-    assert_eq!(spec(FileManager::WinRust).read, Read::CopyPathKeys);
+    assert_eq!(spec(FileManager::WinRust).read, Read::TitledList);
     assert_eq!(spec(FileManager::QuickLookApps).read, Read::QuickLookPipe);
 }
 
@@ -107,7 +112,7 @@ fn only_clipboard_apps_skip_arrows_and_clicks_and_apps_with_a_space_of_their_own
     for m in ALL {
         let clipboard = spec(*m).read == Read::CopyPathKeys;
         assert_eq!(spec(*m).follows_selection, !clipboard, "{m:?}");
-        assert_eq!(spec(*m).keeps_space, clipboard || *m == FileManager::DirectoryOpus, "{m:?}");
+        assert_eq!(spec(*m).keeps_space, clipboard || matches!(m, FileManager::DirectoryOpus | FileManager::WinRust), "{m:?}");
     }
 }
 
@@ -223,8 +228,52 @@ fn winrusts_list_is_found_by_class_without_looking_for_a_caret() {
 }
 
 #[test]
+fn a_window_title_is_a_folder_only_as_a_full_path() {
+    assert_eq!(titled_folder("C:\\"), Some(PathBuf::from("C:\\")));
+    assert_eq!(titled_folder("D:\\资料\\a b"), Some(PathBuf::from("D:\\资料\\a b")));
+    assert_eq!(titled_folder("\\\\server\\share"), Some(PathBuf::from("\\\\server\\share")));
+    // WinRust's Home, This PC, recent files and search results.
+    for words in ["", "Home", "This PC", "Recent files", "search: a.txt - 3 hits in C:\\a"] {
+        assert_eq!(titled_folder(words), None, "{words}");
+    }
+}
+
+#[test]
+fn a_list_items_label_names_its_file() {
+    let dir = TempDir::new("labels");
+    for name in ["a b.txt", "资料.pdf", "Today.txt", "ends….md"] {
+        std::fs::write(dir.join(name), b"x").unwrap();
+    }
+    std::fs::create_dir(dir.join("sub")).unwrap();
+    for name in ["a b.txt", "资料.pdf", "ends….md", "sub"] {
+        assert_eq!(item_labelled(dir.path(), name), Some(dir.join(name)), "{name}");
+    }
+    // A date group's heading is no file, even next to one with that stem.
+    assert_eq!(item_labelled(dir.path(), "Today"), None);
+    assert_eq!(item_labelled(dir.path(), "gone.txt"), None);
+    // A label never leads out of the folder.
+    for out in ["", ".", "..", "../labels", "sub/..", "C:\\a b.txt", "\\\\server\\share", "a b.txt:stream"] {
+        assert_eq!(item_labelled(dir.path(), out), None, "{out}");
+    }
+}
+
+#[test]
+fn a_thumbnails_shortened_label_counts_only_when_one_file_fits() {
+    let dir = TempDir::new("short_labels");
+    for name in ["IMG_20261227_120000_holiday.jpg", "report-final-v1.docx", "report-final-v2.docx"] {
+        std::fs::write(dir.join(name), b"x").unwrap();
+    }
+    let photo = Some(dir.join("IMG_20261227_120000_holiday.jpg"));
+    assert_eq!(item_labelled(dir.path(), "IMG_20261227_12\n0000_holiday.jpg"), photo, "broken over two lines");
+    assert_eq!(item_labelled(dir.path(), "IMG_20261227_12\n0000_hol…"), photo, "and shortened");
+    assert_eq!(item_labelled(dir.path(), "report-final…"), None, "two files start that way");
+    assert_eq!(item_labelled(dir.path(), "report-final-v2…"), Some(dir.join("report-final-v2.docx")));
+    assert_eq!(item_labelled(dir.path(), "…"), None);
+}
+
+#[test]
 fn winrusts_copied_paths_are_quoted_one_per_line() {
-    // What its Ctrl+Shift+C puts on the clipboard.
+    // What its Ctrl+Shift+C puts on the clipboard, read in search results.
     assert_eq!(parse_copied("\"C:\\资料\\a b.txt\""), Selection::One(PathBuf::from("C:\\资料\\a b.txt")));
     assert_eq!(parse_copied("\"C:\\a.txt\"\r\n\"C:\\b.txt\""), Selection::Many);
 }

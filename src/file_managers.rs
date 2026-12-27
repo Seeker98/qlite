@@ -6,7 +6,7 @@
 //! is one new [`FileManager`], one row in [`spec`], and the Win32 code for a new [`Read`]
 //! if it needs one. The settings file and the settings window go by the same table.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::helper::Selection;
 use crate::phrase;
@@ -66,6 +66,11 @@ pub enum Read {
     CopyPathKeys,
     /// Ask Directory Opus with a message; it answers with XML ([`parse_opus`]).
     OpusMessage,
+    /// The window's title is the folder it shows ([`titled_folder`]), and the selected item's
+    /// label in its standard list view is read through UI Automation ([`item_labelled`]). Where
+    /// the title is no folder (search results), Space alone falls back to
+    /// [`Read::CopyPathKeys`]; the arrows and clicks never touch the clipboard.
+    TitledList,
     /// Nothing to read: the app sends the file to QuickLook's pipe itself, on its own Space
     /// and as its selection moves. The keyboard hook never acts for it.
     QuickLookPipe,
@@ -190,12 +195,15 @@ pub const fn spec(m: FileManager) -> Spec {
             setting: Some("winrust"),
             name: "WinRust Explorer",
             label: "WinRust Explorer",
-            note: phrase!("The same way as File Pilot. Space only; the arrows don't follow."),
+            note: phrase!("Space, the arrows and clicks in its file list. In search results, Space only, read through the clipboard."),
             // Its folder windows only: its desktop is a `Progman`, its Recycle Bin an `RxBin`.
             classes: &["RustExplorer"],
             // A standard list view and standard edit boxes, so the focus is known by class.
             focus: FocusRule::ItemsViewClass,
-            ..COPY_PATH_APP
+            read: Read::TitledList,
+            // Its own Space opens the file in its default app.
+            keeps_space: true,
+            ..SHELL_VIEW
         },
         FileManager::QuickLookApps => Spec {
             setting: Some("quicklook_apps"),
@@ -354,6 +362,39 @@ pub fn parse_copied(text: &str) -> Selection {
 /// The path in a hidden window's text (Everything's focused result).
 pub fn window_text_path(text: &str) -> Selection {
     one_path(text.trim_matches(|c: char| c.is_whitespace() || c == '\0'))
+}
+
+/// The folder a window titled `title` shows, when the title is a full path and nothing else
+/// (WinRust; its Home, This PC and search results have titles in words).
+pub fn titled_folder(title: &str) -> Option<PathBuf> {
+    match one_path(title) {
+        Selection::One(folder) => Some(folder),
+        _ => None,
+    }
+}
+
+/// The item of `folder` that a list view shows as `label`. The label is the whole name, except
+/// under a thumbnail: there a long word is broken over two lines, and a name too long for them
+/// ends in an ellipsis. A shortened name counts only if exactly one item starts that way.
+/// `None` for a label that is no item's (a date group's heading).
+pub fn item_labelled(folder: &Path, label: &str) -> Option<PathBuf> {
+    let name: String = label.chars().filter(|c| !matches!(c, '\r' | '\n')).collect();
+    // Never a path of its own, which `join` would follow out of the folder.
+    if name.is_empty() || name == "." || name == ".." || name.contains(['\\', '/', ':']) {
+        return None;
+    }
+    let exact = folder.join(&name);
+    if exact.exists() {
+        return Some(exact);
+    }
+    let start = name.strip_suffix('…').filter(|s| !s.is_empty())?;
+    let mut matches = std::fs::read_dir(folder)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().starts_with(start))
+        .map(|e| e.path());
+    let only = matches.next()?;
+    matches.next().is_none().then_some(only)
 }
 
 /// Directory Opus's answer to `listsel`: XML with an `<items>` holding one `<item path="...">`

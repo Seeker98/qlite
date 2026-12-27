@@ -39,7 +39,7 @@ the tray menu and start qlite again.
 | File Pilot | `filepilot = true` | yes | no | briefly |
 | One Commander | `onecommander = true` | yes | no | briefly |
 | Directory Opus | `directoryopus = true` | yes | yes | no |
-| WinRust Explorer | `winrust = true` | yes | no | briefly |
+| WinRust Explorer | `winrust = true` | yes | yes, except in search results | only in search results |
 | RustyFiles, Arke | `quicklook_apps = true`, plus a setting in the app | yes | yes | no |
 | Others with custom commands | a button or key you add | your key | no | no |
 
@@ -113,15 +113,21 @@ This is the file manager of [WinRust](https://github.com/HuhDept/WinRust) (`rust
    restart qlite).
 2. In WinRust Explorer's file list, select a file and press Space to open or close a preview.
 
-This works the same way as File Pilot: WinRust Explorer's copy-path keys are also Ctrl+Shift+C, and
-the same notes apply. Space in a rename, address or search box types a space as usual. Things to
-know:
+qlite reads the folder from the window's title and the selected file's name from the list, so nothing
+touches your clipboard, and the arrow keys and clicks move the preview along, as in Explorer. Space
+in a rename, address or search box types a space as usual. Things to know:
+
+- Search results, Recent files and Home don't tell which folder a file is in. There qlite reads the
+  path the way it does in [File Pilot](#file-pilot), through Ctrl+Shift+C and the clipboard, on Space
+  only: the preview doesn't follow the arrow keys. If you gave **Copy path** another key in WinRust
+  Shortcuts, set it back to Ctrl+Shift+C.
+- Under thumbnails WinRust shortens long names. When several files start the same way, the preview
+  doesn't follow to them; press Space.
 
 - WinRust Explorer's own Space ("Quick look") opens the file in its default app. That is held back
   while qlite uses Space; Enter and double-click still open the file.
 - Its other uses of Space in the list are held back too: a space while typing a name to jump to a
   file, and folding a date group.
-- If you gave **Copy path** another key in WinRust Shortcuts, set it back to Ctrl+Shift+C.
 - Files inside a zip opened as a folder can't be previewed.
 - Only its folder windows work. On the desktop WinRust draws in place of Explorer's, Space still
   opens the file.

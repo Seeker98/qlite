@@ -580,18 +580,18 @@ fn only_space_acts_in_a_list_read_through_the_clipboard() {
 }
 
 #[test]
-fn in_winrust_only_space_acts_and_only_in_the_file_list() {
+fn in_winrust_space_arrows_and_clicks_act_in_the_file_list_only() {
     use qlite::file_managers::{FileManager, FocusOn};
     use qlite::helper::{hook_check, Focus, HookCheck, Key, Modifiers};
     let none = Modifiers::default();
     let at = |on| Focus { manager: Some(FileManager::WinRust), on };
-    assert_eq!(hook_check(Key::Space, none, at(FocusOn::Items)), HookCheck::Wanted);
-    assert_eq!(hook_check(Key::Escape, none, at(FocusOn::Items)), HookCheck::Wanted);
-    assert_eq!(hook_check(Key::Arrow, none, at(FocusOn::Items)), HookCheck::NotItemsView, "an arrow would borrow the clipboard");
-    assert_eq!(hook_check(Key::Click, none, at(FocusOn::Items)), HookCheck::NotItemsView);
-    for on in [FocusOn::TextBox, FocusOn::Other] {
-        assert_eq!(hook_check(Key::Space, none, at(on)), HookCheck::NotItemsView, "{on:?}");
+    for key in [Key::Space, Key::Arrow, Key::Click] {
+        assert_eq!(hook_check(key, none, at(FocusOn::Items)), HookCheck::Wanted, "{key:?}");
+        for on in [FocusOn::TextBox, FocusOn::Other] {
+            assert_eq!(hook_check(key, none, at(on)), HookCheck::NotItemsView, "{key:?} {on:?}");
+        }
     }
+    assert_eq!(hook_check(Key::Escape, none, at(FocusOn::Items)), HookCheck::Wanted);
 }
 
 #[test]

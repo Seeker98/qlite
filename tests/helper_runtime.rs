@@ -78,6 +78,8 @@ struct Fake {
     hosts: Vec<Option<String>>,
     /// Each time click watching was switched on or off.
     clicks: Vec<bool>,
+    /// For each read of the selection, whether it might borrow the clipboard.
+    clipboard: Vec<bool>,
 }
 
 impl Fake {
@@ -94,6 +96,7 @@ impl Fake {
             pinned: vec![],
             hosts: vec![],
             clicks: vec![],
+            clipboard: vec![],
         }
     }
 }
@@ -129,7 +132,8 @@ impl Clock for Fake {
 }
 
 impl Shell for Fake {
-    fn selection(&mut self) -> Selection {
+    fn selection(&mut self, clipboard: bool) -> Selection {
+        self.clipboard.push(clipboard);
         self.selection.clone()
     }
     fn watch_clicks(&mut self, on: bool) {
@@ -313,6 +317,16 @@ fn a_file_for_a_starting_viewer_waits_for_its_ready_signal() {
     assert_eq!(f.calls, vec![Call::HandOver(file("a.pdf")), Call::HandOver(file("a.pdf"))]);
     let waiting = WaitCall { deadline: Some(HANDOVER_GIVE_UP), ready: true };
     assert_eq!(f.waits, vec![IDLE, waiting, IDLE]);
+}
+
+#[test]
+fn only_space_may_read_the_selection_through_the_clipboard() {
+    let mut s = script([space_on("a.pdf")]);
+    for key in [Key::Arrow, Key::Click] {
+        s.extend([Step::Key(key), Step::Wake(Wake::Timeout)]);
+    }
+    s.push(Step::Key(Key::Space));
+    assert_eq!(run(Viewer::Open, s).clipboard, vec![true, false, false, true]);
 }
 
 #[test]
