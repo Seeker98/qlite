@@ -1,7 +1,7 @@
 //! Reading the selection through an app's copy-path keys ([`qlite::file_managers::Read::CopyPathKeys`]:
-//! File Pilot and One Commander, opt-in under `[apps]`). Neither offers other programs a way to
+//! File Pilot, One Commander and WinRust, opt-in under `[apps]`). None offers other programs a way to
 //! ask what is selected, so on Space the Helper does what QuickLook does for File Pilot. It
-//! sets the user's clipboard aside, presses the app's copy-path keys (Ctrl+Shift+C in both),
+//! sets the user's clipboard aside, presses the app's copy-path keys (Ctrl+Shift+C in all three),
 //! reads the path the app puts on the clipboard, and puts the user's clipboard back. Only
 //! Space reads it, never the arrows or clicks, so the clipboard is borrowed once per preview.
 //! Everything 1.4 is read the same way, through its own "copy full name" command

@@ -29,6 +29,8 @@ pub enum FileManager {
     OneCommander,
     /// Directory Opus.
     DirectoryOpus,
+    /// WinRust's file manager (rust-explorer).
+    WinRust,
     /// Apps that hand the file to QuickLook over its pipe themselves (RustyFiles, Arke): no
     /// window to watch, the Helper answers on QuickLook's pipe ([`crate::quicklook_pipe`]).
     QuickLookApps,
@@ -43,6 +45,7 @@ pub const ALL: &[FileManager] = &[
     FileManager::FilePilot,
     FileManager::OneCommander,
     FileManager::DirectoryOpus,
+    FileManager::WinRust,
     FileManager::QuickLookApps,
 ];
 
@@ -183,6 +186,17 @@ pub const fn spec(m: FileManager) -> Spec {
             keeps_space: true,
             ..SHELL_VIEW
         },
+        FileManager::WinRust => Spec {
+            setting: Some("winrust"),
+            name: "WinRust Explorer",
+            label: "WinRust Explorer",
+            note: phrase!("The same way as File Pilot. Space only; the arrows don't follow."),
+            // Its folder windows only: its desktop is a `Progman`, its Recycle Bin an `RxBin`.
+            classes: &["RustExplorer"],
+            // A standard list view and standard edit boxes, so the focus is known by class.
+            focus: FocusRule::ItemsViewClass,
+            ..COPY_PATH_APP
+        },
         FileManager::QuickLookApps => Spec {
             setting: Some("quicklook_apps"),
             name: "RustyFiles and Arke",
@@ -230,9 +244,9 @@ impl Switches {
         ALL.iter().copied().filter(|m| spec(*m).setting.is_some() && self.on(*m)).collect()
     }
 
-    /// Whether any app read through its copy-path keys is on (the only ones found by exe).
-    pub fn any_copy_path(self) -> bool {
-        ALL.iter().any(|m| spec(*m).read == Read::CopyPathKeys && self.on(*m))
+    /// Whether any app found by its exe is on: only then is a window's exe looked up.
+    pub fn any_by_exe(self) -> bool {
+        ALL.iter().any(|m| !spec(*m).exes.is_empty() && self.on(*m))
     }
 
     /// The switches in one word, for an atomic the keyboard hook reads.

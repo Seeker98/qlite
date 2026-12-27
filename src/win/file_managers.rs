@@ -57,7 +57,7 @@ pub fn manager(fg: HWND, fg_class: &str) -> Option<FileManager> {
         return None;
     }
     let on = switches();
-    if on.any_copy_path() {
+    if on.any_by_exe() {
         if let Some(m) = by_process(fg, on) {
             return Some(m);
         }

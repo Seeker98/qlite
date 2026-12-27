@@ -91,6 +91,7 @@ everything = false   # experimental file manager support stays off
 filepilot = false
 onecommander = false
 directoryopus = false
+winrust = false
 quicklook_apps = false
 
 [media]

@@ -84,8 +84,9 @@ const ID_NONE: i32 = 231;
 const ID_AUTOPLAY: i32 = 232;
 /// Administrator's window: every type back to each user's choice.
 const ID_FREEALL: i32 = 233;
-const ID_APP: i32 = 240; // .. +4
-const ID_SPACE: i32 = 245;
+const ID_APP: i32 = 240; // .. ID_APP_END
+const ID_APP_END: i32 = 250;
+const ID_SPACE: i32 = 266;
 const ID_HOLD: i32 = 263;
 const ID_ROWS: i32 = 250;
 const ID_COLS: i32 = 251;
@@ -488,8 +489,15 @@ unsafe fn group(p: HWND, text: &str, rect: (i32, i32, i32, i32)) -> HWND {
 }
 /// A setting's checkbox; in the administrator's window it has a third state, users choose.
 unsafe fn check(p: HWND, id: i32, text: &str, rect: (i32, i32, i32, i32)) -> HWND {
+    add(p, BTN, text, check_style(), WINDOW_EX_STYLE(0), id, rect, Ink::Normal)
+}
+/// [`check`], for a label that may need more than one line: the box stays on the first.
+unsafe fn check_wrapped(p: HWND, id: i32, text: &str, rect: (i32, i32, i32, i32)) -> HWND {
+    add(p, BTN, text, check_style() | (BS_MULTILINE | BS_TOP) as u32, WINDOW_EX_STYLE(0), id, rect, Ink::Normal)
+}
+fn check_style() -> u32 {
     let style = if is_admin() { BS_AUTO3STATE } else { BS_AUTOCHECKBOX };
-    add(p, BTN, text, style as u32 | WS_TABSTOP.0, WINDOW_EX_STYLE(0), id, rect, Ink::Normal)
+    style as u32 | WS_TABSTOP.0
 }
 unsafe fn button(p: HWND, id: i32, text: &str, rect: (i32, i32, i32, i32)) -> HWND {
     add(p, BTN, text, BS_PUSHBUTTON as u32 | WS_TABSTOP.0, WINDOW_EX_STYLE(0), id, rect, Ink::Normal)
@@ -604,18 +612,21 @@ unsafe fn build(hinst: HINSTANCE) {
     );
     label(apps, &warning, (10, 8, 450, 48));
     let count = opt_in_apps().count() as i32;
-    debug_assert!(ID_APP + count <= ID_SPACE, "room for every app's checkbox id");
-    let group_h = 28 + count * 56;
+    debug_assert!(ID_APP + count <= ID_APP_END, "room for every app's checkbox id");
+    // Close enough together that every app and the Space switch end above the administrator's note.
+    const APP_ROW: i32 = 51;
+    let group_h = 28 + count * APP_ROW;
     group(apps, t("Space in other file managers"), (8, 64, 452, group_h));
     for (i, m) in opt_in_apps().enumerate() {
-        let y = 90 + i as i32 * 56;
+        let y = 90 + i as i32 * APP_ROW;
         check(apps, ID_APP + i as i32, t(spec(m).label), (22, y, 420, 22));
-        note(apps, -1, t(spec(m).note), (40, y + 24, 410, 30));
+        note(apps, -1, t(spec(m).note), (40, y + 20, 410, 30));
     }
     let keepers: Vec<&str> = opt_in_apps().filter(|m| spec(*m).keeps_space).map(|m| spec(m).name).collect();
     let space_y = 64 + group_h + 12;
-    check(apps, ID_SPACE, &tf!("Let Space reach {apps} too", apps = keepers.join(t(" or "))), (10, space_y, 440, 22));
-    note(apps, -1, t("Off keeps their own side panel or preview from opening next to qlite's."), (28, space_y + 24, 420, 30));
+    // It names every such app, which can take a second line.
+    check_wrapped(apps, ID_SPACE, &tf!("Let Space reach {apps} too", apps = keepers.join(t(" or "))), (10, space_y, 440, 34));
+    note(apps, -1, t("Off keeps their own side panel or preview from opening next to qlite's."), (28, space_y + 36, 420, 30));
 
     // Advanced.
     group(advanced, t("Spreadsheets and CSV"), (8, 6, 452, 64));

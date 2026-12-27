@@ -3,7 +3,8 @@
 qlite works in Explorer, on the desktop and in Open/Save dialogs with nothing to set up. This page
 covers the other file managers it can work with, and how to set each one up.
 
-All of this is **experimental**. Everything, File Pilot, One Commander, Directory Opus and the QuickLook apps each stay off until you
+All of this is **experimental**. Everything, File Pilot, One Commander, Directory Opus,
+WinRust Explorer and the QuickLook apps each stay off until you
 turn them on in the settings file. Turning one on also turns on debug mode, so there's a log at
 `%LOCALAPPDATA%\qlite\qlite-debug.log` if something misbehaves. The log lists the names of the
 files you previewed, so check it before you share it. If something goes wrong, please
@@ -22,6 +23,7 @@ everything = false
 filepilot = false
 onecommander = false
 directoryopus = false
+winrust = false
 quicklook_apps = false
 space_to_app = false
 ```
@@ -37,6 +39,7 @@ the tray menu and start qlite again.
 | File Pilot | `filepilot = true` | yes | no | briefly |
 | One Commander | `onecommander = true` | yes | no | briefly |
 | Directory Opus | `directoryopus = true` | yes | yes | no |
+| WinRust Explorer | `winrust = true` | yes | no | briefly |
 | RustyFiles, Arke | `quicklook_apps = true`, plus a setting in the app | yes | yes | no |
 | Others with custom commands | a button or key you add | your key | no | no |
 
@@ -61,7 +64,7 @@ qlite shows a tray notice once when it sees Everything running as administrator.
 needs admin rights to index your drives, and its Everything Service does that for it: tick
 **Everything Service** under Tools > Options > General (or choose it when installing), then
 untick **Run as administrator** if it's on, and start Everything again. The same goes for File
-Pilot, One Commander and Directory Opus: run them normally.
+Pilot, One Commander, Directory Opus and WinRust Explorer: run them normally.
 
 ## File Pilot
 
@@ -77,7 +80,7 @@ clipboard back as it was. Things to know:
 - The path can still show up in clipboard history (Win+V) on some setups.
 - The preview doesn't follow the arrow keys. Press Space again on the next file.
 - File Pilot's own Space action (its side panel) is held back while qlite uses Space. See
-  [Space in File Pilot, One Commander and Directory Opus](#space-in-file-pilot-one-commander-and-directory-opus).
+  [Space in File Pilot, One Commander, Directory Opus and WinRust Explorer](#space-in-file-pilot-one-commander-directory-opus-and-winrust-explorer).
 
 ## One Commander
 
@@ -99,7 +102,29 @@ your clipboard. The arrow keys and clicks move the preview along. Space in a ren
 search box types a space as usual.
 
 Opus normally uses Space to select files. That is held back while qlite uses Space; see
-[Space in File Pilot, One Commander and Directory Opus](#space-in-file-pilot-one-commander-and-directory-opus).
+[Space in File Pilot, One Commander, Directory Opus and WinRust Explorer](#space-in-file-pilot-one-commander-directory-opus-and-winrust-explorer).
+
+## WinRust Explorer
+
+This is the file manager of [WinRust](https://github.com/HuhDept/WinRust) (`rust-explorer`, or
+`rust-explorer-app` on its own).
+
+1. Tick WinRust Explorer under Settings > File managers (or set `winrust = true` under `[apps]` and
+   restart qlite).
+2. In WinRust Explorer's file list, select a file and press Space to open or close a preview.
+
+This works the same way as File Pilot: WinRust Explorer's copy-path keys are also Ctrl+Shift+C, and
+the same notes apply. Space in a rename, address or search box types a space as usual. Things to
+know:
+
+- WinRust Explorer's own Space ("Quick look") opens the file in its default app. That is held back
+  while qlite uses Space; Enter and double-click still open the file.
+- Its other uses of Space in the list are held back too: a space while typing a name to jump to a
+  file, and folding a date group.
+- If you gave **Copy path** another key in WinRust Shortcuts, set it back to Ctrl+Shift+C.
+- Files inside a zip opened as a folder can't be previewed.
+- Only its folder windows work. On the desktop WinRust draws in place of Explorer's, Space still
+  opens the file.
 
 ## RustyFiles and Arke (apps that send files to QuickLook)
 
@@ -135,11 +160,12 @@ isn't running): Arke then starts `qlite.exe --toggle` itself, which works too bu
 the arrow keys. If you only want that, `"C:\Tools\qlite\qlite.exe" --toggle {file}` on its own
 works as the preview program, with no switch in qlite.
 
-## Space in File Pilot, One Commander and Directory Opus
+## Space in File Pilot, One Commander, Directory Opus and WinRust Explorer
 
-By default, when qlite opens or closes a preview in File Pilot, One Commander or Directory
-Opus, the app doesn't see that Space. Otherwise File Pilot's side panel or One Commander's own
-preview would open as well, and Opus would change the selection. You have two ways to change that:
+By default, when qlite opens or closes a preview in File Pilot, One Commander, Directory
+Opus or WinRust Explorer, the app doesn't see that Space. Otherwise File Pilot's side panel or One
+Commander's own preview would open as well, Opus would change the selection, and WinRust would open
+the file in its default app. You have two ways to change that:
 
 - **Let Space through as well:** set `space_to_app = true` under `[apps]`. qlite still opens its
   preview, and the app's own Space action runs too.

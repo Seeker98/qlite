@@ -50,11 +50,11 @@ fn copy_path_apps_are_known_by_exe_name_only_while_switched_on() {
 fn switches_only_matter_for_opt_in_apps() {
     let mut s = Switches::default();
     assert!(s.on(FileManager::Explorer) && s.on(FileManager::Desktop) && s.on(FileManager::FileDialog));
-    assert!(!s.on(FileManager::Everything) && !s.any_copy_path());
+    assert!(!s.on(FileManager::Everything) && !s.any_by_exe());
     s.set(FileManager::Explorer, false);
     assert!(s.on(FileManager::Explorer), "built-in kinds can't be switched off");
     s.set(FileManager::OneCommander, true);
-    assert!(s.on(FileManager::OneCommander) && s.any_copy_path());
+    assert!(s.on(FileManager::OneCommander) && s.any_by_exe());
     assert_eq!(s.opt_in_on(), vec![FileManager::OneCommander]);
     s.set(FileManager::OneCommander, false);
     assert_eq!(s, Switches::default());
@@ -65,10 +65,10 @@ fn every_opt_in_app_has_a_settings_key_and_a_label() {
     let opt_in: Vec<_> = ALL.iter().filter(|m| spec(**m).setting.is_some()).collect();
     assert_eq!(
         opt_in,
-        [&FileManager::Everything, &FileManager::FilePilot, &FileManager::OneCommander, &FileManager::DirectoryOpus, &FileManager::QuickLookApps]
+        [&FileManager::Everything, &FileManager::FilePilot, &FileManager::OneCommander, &FileManager::DirectoryOpus, &FileManager::WinRust, &FileManager::QuickLookApps]
     );
     let keys: Vec<_> = opt_in.iter().map(|m| spec(**m).setting.unwrap()).collect();
-    assert_eq!(keys, ["everything", "filepilot", "onecommander", "directoryopus", "quicklook_apps"], "the settings file's keys stay as they were");
+    assert_eq!(keys, ["everything", "filepilot", "onecommander", "directoryopus", "winrust", "quicklook_apps"], "the settings file's keys stay as they were");
     for m in opt_in {
         assert!(!spec(*m).label.is_empty() && !spec(*m).note.is_empty(), "{m:?}");
         assert_eq!(FileManager::from_setting(spec(*m).setting.unwrap()), Some(*m));
@@ -86,6 +86,7 @@ fn each_kind_reads_its_selection_its_own_way() {
     assert_eq!(spec(FileManager::FilePilot).read, Read::CopyPathKeys);
     assert_eq!(spec(FileManager::OneCommander).read, Read::CopyPathKeys);
     assert_eq!(spec(FileManager::DirectoryOpus).read, Read::OpusMessage);
+    assert_eq!(spec(FileManager::WinRust).read, Read::CopyPathKeys);
     assert_eq!(spec(FileManager::QuickLookApps).read, Read::QuickLookPipe);
 }
 
@@ -98,7 +99,7 @@ fn quicklook_apps_have_no_window_the_hook_could_act_in() {
     for exe in ["arke.exe", "rustyfiles.exe", ""] {
         assert_eq!(by_exe(exe, all), None, "{exe}");
     }
-    assert!(!all.any_copy_path(), "no exe lookups on the hook for it");
+    assert!(!all.any_by_exe(), "no exe lookups on the hook for it");
 }
 
 #[test]
@@ -176,7 +177,7 @@ fn directory_opus_is_known_by_its_window_class_only_while_switched_on() {
     // Its other windows (Preferences, the viewer) keep their Space.
     assert_eq!(by_class("#32770", opus), Some(FileManager::FileDialog));
     assert_eq!(by_class("DOpus.ParentWindow", opus), None);
-    assert!(!opus.any_copy_path());
+    assert!(!opus.any_by_exe());
     assert_eq!(focus_on(FileManager::DirectoryOpus, "anything", || false), FocusOn::Items);
     assert_eq!(focus_on(FileManager::DirectoryOpus, "anything", || true), FocusOn::TextBox, "renaming or typing a path");
 }
@@ -196,6 +197,36 @@ fn directory_opus_answers_with_the_selected_items() {
     for bad in ["", "no xml", "<results/>", "<items><item path=\"C:\\a"] {
         assert_eq!(parse_opus(bad), Selection::Unknown, "{bad}");
     }
+}
+
+#[test]
+fn winrust_is_known_by_its_folder_windows_class_only_while_switched_on() {
+    let winrust = on(&[FileManager::WinRust]);
+    assert_eq!(by_class("RustExplorer", winrust), Some(FileManager::WinRust));
+    assert_eq!(by_class("RustExplorer", Switches::default()), None);
+    // Its other windows (Recycle Bin, dialogs) keep their Space, and its desktop goes as the desktop.
+    for class in ["RxBin", "RxPreview", "RustExplorerOther"] {
+        assert_eq!(by_class(class, winrust), None, "{class}");
+    }
+    assert_eq!(by_class("Progman", winrust), Some(FileManager::Desktop));
+    assert!(!winrust.any_by_exe(), "known by class: no exe lookups on the hook for it");
+}
+
+#[test]
+fn winrusts_list_is_found_by_class_without_looking_for_a_caret() {
+    let never = || panic!("standard controls need no extra look");
+    assert_eq!(focus_on(FileManager::WinRust, "SysListView32", never), FocusOn::Items);
+    assert_eq!(focus_on(FileManager::WinRust, "Edit", never), FocusOn::TextBox, "renaming, searching or typing a path");
+    for class in ["RxNav", "RxChrome", "RxDetails", "RustExplorer"] {
+        assert_eq!(focus_on(FileManager::WinRust, class, never), FocusOn::Other, "{class}");
+    }
+}
+
+#[test]
+fn winrusts_copied_paths_are_quoted_one_per_line() {
+    // What its Ctrl+Shift+C puts on the clipboard.
+    assert_eq!(parse_copied("\"C:\\资料\\a b.txt\""), Selection::One(PathBuf::from("C:\\资料\\a b.txt")));
+    assert_eq!(parse_copied("\"C:\\a.txt\"\r\n\"C:\\b.txt\""), Selection::Many);
 }
 
 #[test]

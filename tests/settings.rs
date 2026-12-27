@@ -302,7 +302,7 @@ fn the_preview_key_is_space_unless_the_file_names_another() {
 #[test]
 fn file_managers_are_off_unless_asked_for() {
     use qlite::file_managers::FileManager;
-    for (key, app) in [("everything", FileManager::Everything), ("filepilot", FileManager::FilePilot), ("onecommander", FileManager::OneCommander), ("directoryopus", FileManager::DirectoryOpus)] {
+    for (key, app) in [("everything", FileManager::Everything), ("filepilot", FileManager::FilePilot), ("onecommander", FileManager::OneCommander), ("directoryopus", FileManager::DirectoryOpus), ("winrust", FileManager::WinRust)] {
         assert!(!Settings::default().apps.on(app), "{key}");
         let s = Settings::parse(&format!("[apps]\n{key} = true\n"));
         assert!(s.problems.is_empty() && s.settings.apps.on(app), "{key}");

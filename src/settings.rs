@@ -290,14 +290,18 @@ onecommander = false
 # Directory Opus: Space, the arrow keys and clicks in its file list. qlite asks Opus which file
 # is selected, without the clipboard.
 directoryopus = false
+# WinRust Explorer (WinRust's file manager), the same way as File Pilot: its copy-path keys are
+# also Ctrl+Shift+C. Its folder windows only, not its desktop.
+winrust = false
 # RustyFiles, Arke and other apps that send the selected file to QuickLook themselves: qlite
 # answers on QuickLook's pipe in its place. Turn on the app's QuickLook option (RustyFiles:
 # Settings > DirectLook > "Space opens QuickLook"); the preview follows the selection. Quit
 # QuickLook first, or it keeps the pipe.
 quicklook_apps = false
-# Whether Space also reaches File Pilot, One Commander or Directory Opus after qlite opens or
-# closes a preview there. Off, so their own Space actions (File Pilot's side panel, One
-# Commander's preview, Opus selecting files) don't run alongside qlite's; turn on to keep them.
+# Whether Space also reaches File Pilot, One Commander, Directory Opus or WinRust Explorer after
+# qlite opens or closes a preview there. Off, so their own Space actions (File Pilot's side
+# panel, One Commander's preview, Opus selecting files, WinRust opening the file) don't run
+# alongside qlite's; turn on to keep them.
 space_to_app = false
 
 [debug]
@@ -404,7 +408,8 @@ pub struct Settings {
     /// The opt-in file managers switched on under `[apps]` (experimental, all off unless
     /// asked): one key per [`crate::file_managers::Spec::setting`].
     pub apps: Switches,
-    /// Let Space through to File Pilot and One Commander too, after qlite acts on it.
+    /// Let Space through to the apps qlite keeps it from too, after qlite acts on it
+    /// ([`crate::file_managers::Spec::keeps_space`]).
     pub space_to_app: bool,
     /// Whether the settings window looks for a newer version when it opens.
     pub update_check: bool,

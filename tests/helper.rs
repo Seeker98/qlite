@@ -580,11 +580,26 @@ fn only_space_acts_in_a_list_read_through_the_clipboard() {
 }
 
 #[test]
+fn in_winrust_only_space_acts_and_only_in_the_file_list() {
+    use qlite::file_managers::{FileManager, FocusOn};
+    use qlite::helper::{hook_check, Focus, HookCheck, Key, Modifiers};
+    let none = Modifiers::default();
+    let at = |on| Focus { manager: Some(FileManager::WinRust), on };
+    assert_eq!(hook_check(Key::Space, none, at(FocusOn::Items)), HookCheck::Wanted);
+    assert_eq!(hook_check(Key::Escape, none, at(FocusOn::Items)), HookCheck::Wanted);
+    assert_eq!(hook_check(Key::Arrow, none, at(FocusOn::Items)), HookCheck::NotItemsView, "an arrow would borrow the clipboard");
+    assert_eq!(hook_check(Key::Click, none, at(FocusOn::Items)), HookCheck::NotItemsView);
+    for on in [FocusOn::TextBox, FocusOn::Other] {
+        assert_eq!(hook_check(Key::Space, none, at(on)), HookCheck::NotItemsView, "{on:?}");
+    }
+}
+
+#[test]
 fn space_is_kept_from_copy_path_apps_and_for_a_picked_key_only() {
     use qlite::file_managers::{FileManager, FocusOn};
     use qlite::helper::{keep_from_app, Focus, Key};
     let explorer = shell_focus("CabinetWClass", "DirectUIHWND");
-    for app in [FileManager::FilePilot, FileManager::OneCommander, FileManager::DirectoryOpus] {
+    for app in [FileManager::FilePilot, FileManager::OneCommander, FileManager::DirectoryOpus, FileManager::WinRust] {
         let pilot = Focus { manager: Some(app), on: FocusOn::Items };
         assert!(keep_from_app(Key::Space, true, false, pilot), "{app:?}'s own Space action stays shut");
         assert!(!keep_from_app(Key::Space, true, true, pilot), "unless space_to_app lets it through");
