@@ -971,11 +971,12 @@ fn explorers_xaml_list_on_home_keeps_plain_space_and_still_follows_arrows() {
 }
 
 mod hold_to_preview {
-    //! `[keys] hold_to_preview`: the Preview shows while the preview key is down.
+    //! Holding the preview key. With `[keys] hold_to_preview` the Preview shows only while it is
+    //! down; without, a long press is a peek and a tap leaves the Preview open.
 
     use super::{file, space};
     use qlite::handover::How;
-    use qlite::helper::{Action, Event, HeldKey, Helper, Key, PinCheck, Selection};
+    use qlite::helper::{Action, Event, HeldKey, Helper, Key, PinCheck, PressedIn, Selection};
     use qlite::hotkey::vk;
     use qlite::preview_request::{Asker, PreviewRequest};
     use qlite::settings::Settings;
@@ -1000,11 +1001,24 @@ mod hold_to_preview {
     }
 
     #[test]
-    fn off_by_default_letting_go_changes_nothing() {
+    fn off_by_default_a_tap_leaves_it_open_and_the_next_press_closes_it() {
+        let mut h = Helper::new();
+        assert_eq!(space(&mut h, one("a.pdf")), vec![Action::Show(file("a.pdf"))]);
+        // The hook doesn't report letting go of a tap.
+        assert_eq!(space(&mut h, one("a.pdf")), vec![Action::Close]);
+        // However long that press was, there is nothing left to close.
+        assert_eq!(h.handle(Event::PreviewKeyReleased), vec![]);
+    }
+
+    #[test]
+    fn off_by_default_a_long_press_is_a_peek_that_follows_the_arrows() {
         let mut h = Helper::new();
         space(&mut h, one("a.pdf"));
-        assert_eq!(h.handle(Event::PreviewKeyReleased), vec![]);
-        assert_eq!(space(&mut h, one("a.pdf")), vec![Action::Close]);
+        h.handle(Event::Key(Key::Arrow));
+        h.handle(Event::Settled);
+        assert_eq!(h.handle(Event::Selected(one("b.pdf"))), vec![Action::Show(file("b.pdf"))]);
+        assert_eq!(h.handle(Event::PreviewKeyReleased), vec![Action::Close]);
+        assert_eq!(space(&mut h, one("b.pdf")), vec![Action::Show(file("b.pdf"))]);
     }
 
     #[test]
@@ -1067,20 +1081,58 @@ mod hold_to_preview {
 
     #[test]
     fn repeats_are_told_from_a_new_press() {
+        let ours = Some(PressedIn::FileManager);
         let mut k = HeldKey::default();
-        assert!(!k.repeats(vk::SPACE, 1000));
-        assert!(!k.release(vk::SPACE));
-        k.press(vk::SPACE, 1000);
-        assert!(k.repeats(vk::SPACE, 2000), "after the longest repeat delay");
-        assert!(k.repeats(vk::SPACE, 2030));
-        assert!(!k.repeats(vk::F5, 2040));
-        assert!(!k.release(vk::F5));
-        assert!(k.release(vk::SPACE));
-        assert!(!k.repeats(vk::SPACE, 2050));
+        assert_eq!(k.repeats(vk::SPACE, 1000), None);
+        assert_eq!(k.release(vk::SPACE, 1000), None);
+        k.press(vk::SPACE, 1000, PressedIn::FileManager);
+        assert_eq!(k.repeats(vk::SPACE, 2000), ours, "after the longest repeat delay");
+        assert_eq!(k.repeats(vk::SPACE, 2030), ours);
+        assert_eq!(k.repeats(vk::F5, 2040), None);
+        assert_eq!(k.release(vk::F5, 2040), None);
+        assert!(k.release(vk::SPACE, 2045).is_some());
+        assert_eq!(k.repeats(vk::SPACE, 2050), None);
         // The key-up never came: a press much later is a new one.
-        k.press(vk::SPACE, 3000);
-        assert!(!k.repeats(vk::SPACE, 9000));
+        k.press(vk::SPACE, 3000, PressedIn::FileManager);
+        assert_eq!(k.repeats(vk::SPACE, 9000), None);
         // Held in silence (another key took over the repeats), its key-up still counts.
-        assert!(k.release(vk::SPACE));
+        assert_eq!(k.release(vk::SPACE, 9000), Some(true));
+    }
+
+    #[test]
+    fn a_key_held_for_seconds_is_one_press() {
+        // As Windows sends it: a first repeat after half a second, then one every 31 ms.
+        let mut k = HeldKey::default();
+        k.press(vk::SPACE, 0, PressedIn::FileManager);
+        for i in 0..100 {
+            assert_eq!(k.repeats(vk::SPACE, 504 + i * 31), Some(PressedIn::FileManager), "repeat {i}");
+        }
+        assert_eq!(k.release(vk::SPACE, 3700), Some(true));
+    }
+
+    #[test]
+    fn only_a_long_press_is_a_peek() {
+        let mut k = HeldKey::default();
+        for (held, long) in [(0, false), (120, false), (HeldKey::LONG_MS - 1, false), (HeldKey::LONG_MS, true), (5000, true)] {
+            // Across the tick count's wrap too.
+            for at in [1000, u32::MAX - 100] {
+                k.press(vk::SPACE, at, PressedIn::FileManager);
+                assert_eq!(k.release(vk::SPACE, at.wrapping_add(held)), Some(long), "{held} ms from {at}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_press_made_elsewhere_closes_nothing_and_a_text_boxs_repeats_stay_its_own() {
+        let mut k = HeldKey::default();
+        // Held in the Preview, which closed on it: the file manager gets no Space from it.
+        k.press(vk::SPACE, 0, PressedIn::Preview);
+        assert!(k.repeats(vk::SPACE, 504).is_some_and(PressedIn::is_ours));
+        assert_eq!(k.release(vk::SPACE, 2000), None);
+        // Spaces typed by holding the key.
+        k.press(vk::SPACE, 3000, PressedIn::Elsewhere);
+        assert!(k.repeats(vk::SPACE, 3504).is_some_and(|p| !p.is_ours()));
+        assert_eq!(k.release(vk::SPACE, 5000), None);
+        assert_eq!(k.repeats(vk::SPACE, 5010), None, "the next press is a new one");
     }
 }

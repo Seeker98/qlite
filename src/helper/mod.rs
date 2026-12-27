@@ -117,35 +117,63 @@ impl SeenModifiers {
     }
 }
 
-/// The preview key while it is held down, for `[keys] hold_to_preview`. Its repeats say nothing
-/// new, and letting it go closes the Preview.
+/// Who acted on the press of the preview key now being held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PressedIn {
+    /// A file manager: the Helper was sent the press.
+    FileManager,
+    /// A Preview's own window, which may have closed on it.
+    Preview,
+    /// Anywhere else: the press was the app's (a space typed in a text box).
+    Elsewhere,
+}
+
+impl PressedIn {
+    /// Whether the press was qlite's, and so its repeats are kept from every app.
+    pub fn is_ours(self) -> bool {
+        self != PressedIn::Elsewhere
+    }
+}
+
+/// The preview key while it is held down. Windows repeats a held key about thirty times a
+/// second; only the press itself opens or closes a Preview. Letting the key go after a
+/// [long press](HeldKey::LONG_MS) closes the Preview that press opened.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HeldKey {
-    /// The key and the hook time stamp of its last key-down, while still down.
-    down: Option<(u16, u32)>,
+    down: Option<Press>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Press {
+    vk: u16,
+    /// Hook time stamps of the press and of its last repeat.
+    at: u32,
+    last: u32,
+    place: PressedIn,
 }
 
 impl HeldKey {
-    /// The Helper was sent this press.
-    pub fn press(&mut self, vk: u16, time: u32) {
-        self.down = Some((vk, time));
+    /// A press at least this long is a peek: the Preview goes when the key does. About when
+    /// Windows starts repeating a held key, and well past a tap.
+    pub const LONG_MS: u32 = 500;
+
+    pub fn press(&mut self, vk: u16, time: u32, place: PressedIn) {
+        self.down = Some(Press { vk, at: time, last: time, place });
     }
 
-    /// Whether this key-down only repeats the press being held. A gap longer than any repeat
-    /// delay makes it a new press: the key-up was lost, to a desktop switch such as Win+L.
-    pub fn repeats(&mut self, vk: u16, time: u32) -> bool {
-        match &mut self.down {
-            Some((held, at)) if *held == vk && time.wrapping_sub(*at) < SeenModifiers::FRESH_MS => {
-                *at = time;
-                true
-            }
-            _ => false,
-        }
+    /// Where the press this key-down only repeats was made; `None` for a new press. A gap
+    /// longer than any repeat delay makes it a new one: the key-up was lost, to a desktop
+    /// switch such as Win+L.
+    pub fn repeats(&mut self, vk: u16, time: u32) -> Option<PressedIn> {
+        let press = self.down.as_mut().filter(|p| p.vk == vk && time.wrapping_sub(p.last) < SeenModifiers::FRESH_MS)?;
+        press.last = time;
+        Some(press.place)
     }
 
-    /// Whether this key-up lets go of the press being held.
-    pub fn release(&mut self, vk: u16) -> bool {
-        self.down.take_if(|(held, _)| *held == vk).is_some()
+    /// This key went up: whether that ends a long press, if it ends one the Helper was sent.
+    pub fn release(&mut self, vk: u16, time: u32) -> Option<bool> {
+        let press = self.down.take_if(|p| p.vk == vk)?;
+        (press.place == PressedIn::FileManager).then(|| time.wrapping_sub(press.at) >= Self::LONG_MS)
     }
 }
 
@@ -264,7 +292,8 @@ pub enum Event {
     ArrowRepeat,
     /// A held arrow key was let go.
     ArrowReleased,
-    /// The preview key was let go. Only reported with `[keys] hold_to_preview` on.
+    /// The preview key was let go after a long press ([`HeldKey::LONG_MS`]), or after any press
+    /// with `[keys] hold_to_preview` on. A tap's is not reported.
     PreviewKeyReleased,
     /// The shell's answer to [`Action::ReadSelection`].
     Selected(Selection),
@@ -492,8 +521,8 @@ pub struct Helper {
     pins_open: bool,
     /// The file Space selected while [`Action::RaisePinned`] is outstanding.
     pending_space: Option<PathBuf>,
-    /// The preview key is down and letting it go closes the Preview
-    /// ([`Settings::hold_to_preview`]).
+    /// What the Preview shows is the last press of the preview key's doing, so
+    /// [`Event::PreviewKeyReleased`] closes it.
     holding: bool,
 }
 
@@ -529,7 +558,7 @@ impl Helper {
         match event {
             Event::Key(Key::Space) => {
                 self.settling = None;
-                self.holding = self.settings.hold_to_preview;
+                self.holding = true;
                 self.asked_by = Some(Key::Space);
                 vec![Action::ReadSelection]
             }
@@ -808,7 +837,7 @@ impl Helper {
     /// stays: letting go closes it.
     fn space_on(&mut self, sel: Selection) -> Vec<Action> {
         match sel {
-            Selection::One(path) if self.holding && self.host.is_none() && self.shown.as_ref() == Some(&path) => vec![],
+            Selection::One(path) if self.settings.hold_to_preview && self.holding && self.host.is_none() && self.shown.as_ref() == Some(&path) => vec![],
             Selection::One(path) if (self.shown.as_ref() != Some(&path) || self.host.is_some()) && self.previews(&path) => {
                 if self.pins_open {
                     // A pinned window already showing it comes forward instead (no duplicate).

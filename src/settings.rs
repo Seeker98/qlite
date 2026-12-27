@@ -268,8 +268,8 @@ virustotal = false
 # such as "ctrl+space", "alt+q" or "f3". Applies at once from the settings window, else when
 # the Helper next starts.
 preview = "space"
-# true: the Preview shows while that key is held down and closes when it is let go. false: one
-# press opens it, the next closes it.
+# false: one press opens the Preview and the next closes it; hold the key half a second or more
+# and it closes when you let go. true: it always closes when you let go.
 hold_to_preview = false
 
 [apps]
@@ -404,7 +404,8 @@ pub struct Settings {
     pub virustotal: bool,
     /// The key that opens and closes a Preview.
     pub preview_key: Hotkey,
-    /// Whether the Preview shows only while that key is held down (off by default).
+    /// Whether the Preview shows only while that key is held down, after a tap too (off by
+    /// default: then only a long press is a peek).
     pub hold_to_preview: bool,
     /// The opt-in file managers switched on under `[apps]` (experimental, all off unless
     /// asked): one key per [`crate::file_managers::Spec::setting`].

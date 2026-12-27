@@ -30,11 +30,11 @@ use qlite::handover::{How, PREVIEW_REQUEST, REQUEST_WINDOW_CLASS};
 use qlite::preview_request::{Asker, PreviewRequest};
 use super::container::Delivered;
 use qlite::launch::{self, Kind, Launch, Plan, Reason, Security};
-use qlite::handover::{ViewerExit, HELPER_WINDOW_CLASS, RAISE_IF_SHOWING, VIEWER_MUTEX};
+use qlite::handover::{ViewerExit, HELPER_WINDOW_CLASS, RAISE_IF_SHOWING, VIEWER_MUTEX, VIEWER_WINDOW_CLASS};
 use qlite::helper::intake::{self, Request};
 use qlite::helper::runtime::{Apply, Clock, Delivery, Inbox, Log, Logged, Runtime, Shell, Tray, ViewerProcess, Wake};
 use qlite::file_managers::{item_labelled, spec, titled_folder, FileManager, Read};
-use qlite::helper::{hook_check, keep_from_app, Event, HeldKey, HookCheck, Key, Modifiers, PinCheck, SeenModifiers, Selection, TrayCommand, HELPER_MUTEX};
+use qlite::helper::{hook_check, keep_from_app, Event, HeldKey, HookCheck, Key, Modifiers, PinCheck, PressedIn, SeenModifiers, Selection, TrayCommand, HELPER_MUTEX};
 use qlite::hotkey::Hotkey;
 use windows::{
     core::{Interface, GUID, VARIANT},
@@ -67,7 +67,7 @@ static MOUSE_HOOK: AtomicIsize = AtomicIsize::new(0);
 /// The preview key from the settings file ([`Hotkey::pack`]), set before the hook is installed
 /// and again whenever the settings window saves.
 static PREVIEW_KEY: AtomicU32 = AtomicU32::new(vk_space_packed());
-/// `[keys] hold_to_preview`: letting the preview key go closes the Preview.
+/// `[keys] hold_to_preview`: letting the preview key go closes the Preview after a tap too.
 static HOLD_TO_PREVIEW: AtomicBool = AtomicBool::new(false);
 /// `[apps] space_to_app`: plain Space also reaches the apps qlite keeps it from
 /// ([`qlite::file_managers::Spec::keeps_space`]).
@@ -1075,8 +1075,12 @@ extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESU
                 post(Event::ArrowReleased);
             }
             // The held preview key, let go, wherever the focus is by now.
-            if k.dwExtraInfo != copy_path::INJECTED && held_key(|h| h.release(k.vkCode as u16)) {
-                post(Event::PreviewKeyReleased);
+            if k.dwExtraInfo != copy_path::INJECTED {
+                if let Some(long) = held_key(|h| h.release(k.vkCode as u16, k.time)) {
+                    if long || HOLD_TO_PREVIEW.load(Ordering::Relaxed) {
+                        post(Event::PreviewKeyReleased);
+                    }
+                }
             }
         }
         // Alt held turns a key press into WM_SYSKEYDOWN, so an Alt+ preview key comes as one.
@@ -1088,10 +1092,17 @@ extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESU
             }
             let preview_key = Hotkey::unpack(PREVIEW_KEY.load(Ordering::Relaxed));
             let vk = VIRTUAL_KEY(k.vkCode as u16);
-            // A held preview key repeats. Kept from every app: the Preview would close on it if
-            // it has the focus by now, and Ctrl let go before Space would send plain Spaces.
-            if held_key(|h| h.repeats(vk.0, k.time)) {
-                return LRESULT(1);
+            // A held preview key repeats, and only its press counts: each repeat would open or
+            // close the Preview again. Kept from every app if the press was qlite's: the Preview
+            // would close on it if it has the focus by now, a file manager that has it since the
+            // Preview closed would act on it, and Ctrl let go before Space would send plain
+            // Spaces. Any other app's repeats are its own.
+            if let Some(place) = held_key(|h| h.repeats(vk.0, k.time)) {
+                return if place.is_ours() { LRESULT(1) } else { CallNextHookEx(None, code, wparam, lparam) };
+            }
+            if vk.0 == preview_key.vk {
+                // Until it is known to be more.
+                held_key(|h| h.press(vk.0, k.time, PressedIn::Elsewhere));
             }
             // The modifiers are read only for the keys the Helper cares about.
             let key = if vk.0 == preview_key.vk {
@@ -1116,6 +1127,9 @@ extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESU
                         waited_ms: waited_ms(k.time),
                         focus: Some(KeyFocus { check, foreground: &fg, focus: &focused, modifier: mods.any() }),
                     });
+                    if key == Key::Space && fg == VIEWER_WINDOW_CLASS {
+                        held_key(|h| h.press(vk.0, k.time, PressedIn::Preview));
+                    }
                     if check == HookCheck::Wanted {
                         if key == Key::Arrow && ARROW_HELD.swap(true, Ordering::Relaxed) {
                             ARROW_REPEATED.store(true, Ordering::Relaxed);
@@ -1123,8 +1137,8 @@ extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESU
                         } else {
                             post(Event::Key(key));
                         }
-                        if key == Key::Space && HOLD_TO_PREVIEW.load(Ordering::Relaxed) {
-                            held_key(|h| h.press(vk.0, k.time));
+                        if key == Key::Space {
+                            held_key(|h| h.press(vk.0, k.time, PressedIn::FileManager));
                         }
                         if keep_from_app(key, preview_key.is_plain_space(), SPACE_TO_APP.load(Ordering::Relaxed), focus) {
                             return LRESULT(1);
@@ -1151,7 +1165,7 @@ thread_local! {
 }
 
 thread_local! {
-    /// The preview key while held, with `[keys] hold_to_preview` on (empty with it off).
+    /// The preview key while held.
     static HELD_KEY: std::cell::Cell<HeldKey> = std::cell::Cell::new(HeldKey::default());
 }
 
